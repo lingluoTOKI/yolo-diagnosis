@@ -1,12 +1,13 @@
 {
   "network": {
-    "pc_ip": "172.20.10.3",
+    "pc_ip": "192.168.1.101",
     "board_ip": "172.20.10.8",
     "camera_port": 5002,
     "diagnosis_port": 5003,
     "command_port": 5004,
     "screen_port": 5000,
-    "control_port": 5001
+    "control_port": 5001,
+    "preferred_interface": ""
   },
   "startup": {
     "auto_detect_ip": false,
@@ -15,8 +16,8 @@
   },
   "services": {
     "main_system": true,
-    "diagnosis_server": true,
-    "screen_sharing": true,
-    "camera_integration": true
+    "diagnosis_server": false,
+    "screen_sharing": false,
+    "camera_integration": false
   }
 }

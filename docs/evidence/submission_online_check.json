@@ -1,0 +1,36 @@
+{
+  "checked_at": "2026-10-16T15:34:36.608914+08:00",
+  "base_url": "https://lingluo-toki.top",
+  "method": "Read-only HTTPS GET via curl; no image upload, deletion or chat request",
+  "results": {
+    "/": {
+      "http_status": "200",
+      "exit_code": 0
+    },
+    "/api/health": {
+      "http_status": "200",
+      "exit_code": 0,
+      "response": {
+        "status": "ok",
+        "model_error": null,
+        "history_ready": true,
+        "history_error": null,
+        "llm_enabled": true,
+        "model": {
+          "runtime": "1.23.2",
+          "providers": [
+            "CPUExecutionProvider"
+          ],
+          "image_size": 512
+        }
+      }
+    },
+    "/api/access": {
+      "http_status": "200",
+      "exit_code": 0,
+      "response": {
+        "required": false
+      }
+    }
+  }
+}

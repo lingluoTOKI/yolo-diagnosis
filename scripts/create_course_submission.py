@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import argparse
 import json
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ DIRS = ["src", "assets", "configs", "deploy", "docs", "tests", "models", "script
 SKIP_NAMES = {"__pycache__", ".pytest_cache", ".ipynb_checkpoints", ".git", "text", "voice_output"}
 SKIP_SUFFIXES = {".pyc", ".pyo", ".key", ".pem", ".lnk"}
 SKIP_FILES = {"saved_api_key.txt", "app_config.json", "ui_preferences.json", "system_config.json"}
+FORMAL = False
 REPORTS = ("文献分析报告.docx", "技术方案设计报告.docx", "模型分析报告.docx", "实验分析报告.docx")
 REQUIRED = (*FILES, "ultralytics-main/pyproject.toml", "ultralytics-main/ultralytics/__init__.py",
             "ultralytics-main/ultralytics/data/augment.py", "configs/app_config.example.json", "configs/system_config.example.json", "scripts/launch_desktop.py",
@@ -54,6 +56,10 @@ def ignore(path: str, names: list[str]) -> set[str]:
     excluded = set()
     for name in names:
         candidate = path / name
+        if FORMAL and ((path == ROOT / 'tests' and name == 'reports')
+                       or (path.is_relative_to(ROOT / 'tests') and candidate.suffix.lower() == '.md')
+                       or (path == ROOT / 'scripts' and name in {'generate_course_reports.py', 'verify_submission_archive.py', 'audit_submission_text.py'})):
+            excluded.add(name)
         if name in SKIP_NAMES or name in SKIP_FILES or name == ".env" or name.startswith(".env.") or candidate.suffix.lower() in SKIP_SUFFIXES:
             excluded.add(name)
     return excluded
@@ -69,6 +75,30 @@ def copy_file(rel: str) -> None:
 
 
 def main() -> None:
+    global OUT, TARGET, FORMAL
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir', type=Path, default=OUT)
+    default_reports = ROOT / '课程设计报告'
+    if not default_reports.exists():
+        default_reports = ROOT / 'deliverables/course_design/final_academic_integrated/目录修复版'
+    parser.add_argument('--reports-dir', type=Path, default=default_reports)
+    parser.add_argument('--formal', action='store_true', help='Use reviewed submission documentation')
+    args = parser.parse_args()
+    FORMAL = args.formal
+    OUT = args.output_dir.resolve()
+    TARGET = OUT / PACKAGE
+    reports = args.reports_dir.resolve()
+    # Fail before copying if a report is absent or still has an empty TOC.
+    from zipfile import ZipFile
+    from xml.etree import ElementTree as ET
+    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+    for name in REPORTS:
+        with ZipFile(reports / name) as archive:
+            xml = ET.fromstring(archive.read('word/document.xml'))
+        links = [e for e in xml.findall('.//w:hyperlink', ns)
+                 if e.get('{'+ns['w']+'}anchor', '').startswith('_Toc')]
+        if not links:
+            raise RuntimeError('报告目录未实际保存: ' + name)
     OUT.mkdir(parents=True, exist_ok=True)
     # Keep previous generated folders for comparison; never recursively delete them.
     if TARGET.exists():
@@ -83,6 +113,18 @@ def main() -> None:
     if (ROOT / "眼科图像分类辅助诊断系统.exe").is_file():
         copy_file("眼科图像分类辅助诊断系统.exe")
     for name in DIRS:
+        if FORMAL and name == 'docs':
+            (TARGET / 'docs/guide').mkdir(parents=True)
+            shutil.copytree(ROOT / 'docs/evidence', TARGET / 'docs/evidence', ignore=ignore)
+            templates = ROOT / 'docs/submission'
+            if templates.exists():
+                for doc in templates.glob('*.md'):
+                    dest = TARGET / doc.name if doc.name in {'README.md','PROJECT_STRUCTURE.md','00_提交与运行说明.md'} else TARGET / 'docs/guide' / doc.name
+                    shutil.copy2(doc, dest)
+            else:
+                shutil.copytree(ROOT / 'docs/guide', TARGET / 'docs/guide', dirs_exist_ok=True, ignore=ignore)
+                shutil.copy2(ROOT / '00_提交与运行说明.md', TARGET / '00_提交与运行说明.md')
+            continue
         source = ROOT / name
         if source.exists():
             shutil.copytree(source, TARGET / name, ignore=ignore)
@@ -99,7 +141,6 @@ def main() -> None:
             cell["outputs"] = []
             cell["execution_count"] = None
     (TARGET / "ablation_fast_workers8.ipynb").write_text(json.dumps(notebook, ensure_ascii=False, indent=1), encoding="utf-8")
-    reports = ROOT / "deliverables" / "course_design"
     report_target = TARGET / "课程设计报告"
     report_target.mkdir()
     for name in REPORTS:
@@ -108,17 +149,35 @@ def main() -> None:
     note = TARGET / "提交说明.txt"
     note.write_text(
         "本压缩包不含数据集、个人密钥、本地运行时状态及临时文件。\n"
-        "四份报告为事实纠错基础稿，后续须补充逐篇文献评述、设计图和实验深入分析；本包不是报告终稿。\n"
+        "四份课程报告位于课程设计报告目录，使用已保存目录条目和页码的修复版。\n"
+        "在线作品：https://lingluo-toki.top/\n"
+        "本包按课程正式提交材料组织；已知实验与验收限制在报告和说明中如实保留。\n"
+        "运行和提交步骤见 00_提交与运行说明.md；先解压完整文件夹，再运行软件。\n"
         "数据来源、重复样本审计和已知限制见 docs/guide/数据来源与划分审计.md。\n"
         "实机验收未完成项见 docs/guide/实机验收记录.md。\n",
         encoding="utf-8",
     )
+    if not FORMAL:
+        shutil.copy2(ROOT / 'docs/guide/课程提交包使用说明.md', TARGET / '00_提交与运行说明.md')
+    readme = TARGET / 'README.md'
+    readme.write_text(readme.read_text(encoding='utf-8').replace('`deliverables/course_design/`', '`课程设计报告/`'), encoding='utf-8')
+    # Notebook outputs can contain local credentials and paths; retain source only.
+    for path in TARGET.rglob('*.ipynb'):
+        nb = json.loads(path.read_text(encoding='utf-8'))
+        for cell in nb.get('cells', []):
+            if cell.get('cell_type') == 'code':
+                cell['outputs'] = []
+                cell['execution_count'] = None
+        path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding='utf-8')
     archive = OUT / PACKAGE
     validate_package(TARGET)
     files = {p.relative_to(TARGET).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in TARGET.rglob("*") if p.is_file()}
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    status = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True, encoding="utf-8").splitlines()
+    if (ROOT / '.git').exists():
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        status = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True, encoding="utf-8").splitlines()
+    else:
+        commit, status = 'source archive without git metadata', []
     (TARGET / "交付文件校验清单.json").write_text(json.dumps({"commit": commit, "working_tree_changes": status,
         "built_at": datetime.now().isoformat(), "files": files}, ensure_ascii=False, indent=2), encoding="utf-8")
     shutil.make_archive(str(archive), "zip", OUT, PACKAGE)

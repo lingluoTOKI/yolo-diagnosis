@@ -1,0 +1,22 @@
+{
+  "checked_date": "2026-10-16",
+  "timezone": "Asia/Shanghai",
+  "command": "python -m pytest tests/test_gui_classification.py tests/test_application_services.py tests/test_course_submission.py -q",
+  "interpreter": "existing yolov10 development environment",
+  "passed": 55,
+  "duration_seconds": 18.54,
+  "exit_code": 0,
+  "clean_environment": false,
+  "hardware_acceptance": false,
+  "packaged_model_load": {
+    "command": "python scripts/check_pc_runtime.py --device cpu",
+    "source": "formal submission folder",
+    "exit_code": 0,
+    "success": true,
+    "framework_version": "8.3.93",
+    "classes": 8,
+    "akconv_layers": 0,
+    "image_inference_executed": false,
+    "uses_existing_environment": true
+  }
+}

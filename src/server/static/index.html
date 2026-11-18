@@ -463,8 +463,8 @@ tbody tr{transition:background .15s var(--ease)}
 @keyframes msgIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 .msg{animation:msgIn .28s var(--ease) both}
 /* 模型状态徽标：在线呼吸脉冲点 */
-.badge{position:relative;padding-left:26px}
-.badge::before{content:"";position:absolute;left:11px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;
+.badge{display:inline-flex;align-items:center;gap:9px;position:relative;line-height:1.5;padding-left:12px}
+.badge::before{content:"";position:static;flex:0 0 8px;width:8px;height:8px;margin:0;border-radius:50%;
   background:var(--primary);animation:pulse 2.2s var(--ease) infinite}
 .badge.off::before{background:var(--notice);animation:none}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(77,214,180,.45)}70%{box-shadow:0 0 0 7px rgba(77,214,180,0)}100%{box-shadow:0 0 0 0 rgba(77,214,180,0)}}
@@ -493,6 +493,47 @@ tbody tr{transition:background .15s var(--ease)}
   .key-row input[type=password],.key-row input[type=text]{flex-basis:100%}
   .key-row .btn{flex:1}
   .inference{white-space:normal}
+}
+
+.public-security-record{display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#aebdcb;text-decoration:none;font-size:14px;line-height:1.6;margin:4px 10px;max-width:100%}
+.public-security-record img{flex-shrink:0;object-fit:contain}
+.public-security-record:hover{text-decoration:underline;color:#7fb3ff}
+
+/* Compact, balanced workspace; preserve scrolling on short viewports. */
+@media screen {
+:root{--fs-body:16px;--fs-small:14px;--fs-section:18px;--fs-title:24px;--fs-score:30px}
+.topbar{padding:8px 12px;box-shadow:none;margin-bottom:10px}
+.brand{width:38px;height:38px}
+.badge{padding:6px 12px;box-shadow:none}
+.pages button{padding:7px 14px}
+.btn{min-height:38px;padding:6px 12px;box-shadow:none}
+.card,.split>.left{box-shadow:none;background:#222c37}
+.section-title::before{box-shadow:none}
+.holder{margin-top:0;padding:18px}
+.holder svg{width:64px;height:64px;filter:none}
+.controls{padding:10px;gap:8px;margin-top:10px;background:transparent}
+.result{padding:14px;margin-bottom:10px}
+.prediction{padding:10px 14px;margin-top:8px}
+.notice{font-size:13px;line-height:1.7;padding:10px 12px}
+.icp-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:8px}
+.icp-line>span{flex-basis:100%;font-size:11px;opacity:.8}
+.public-security-record{font-size:12px;margin:0}
+.statusbar{font-size:12px;padding:6px 10px}
+@media(min-width:901px){
+.split>.left{flex:0 0 35%;padding:14px}
+.split>.right{flex:1;min-width:0}
+.controls .full{grid-column:auto}
+.canvas{min-height:220px}
+}
+@media(max-height:850px) and (min-width:901px){
+html,body{height:auto;overflow:auto}
+.app{height:auto;min-height:100dvh;overflow:visible}
+#pageSingle{overflow:visible;flex:none}
+#pageSingle .split{height:auto;min-height:520px}
+#pageSingle .left,#pageSingle .right{overflow:visible}
+#pageSingle .canvas{min-height:260px}
+#pageSingle .pane{min-height:280px}
+}
 }
 </style>
 </head>
@@ -849,6 +890,7 @@ tbody tr{transition:background .15s var(--ease)}
   </div>
 
   <div class="icp-line">
+    <a class="public-security-record" href="https://beian.mps.gov.cn/#/query/webSearch?code=36073102000255" rel="noopener noreferrer" target="_blank"><img src="beian-icon.png" width="20" height="22" alt="公安备案图标">赣公网安备36073102000255号</a>
     <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">赣ICP备2026025888号-1</a>
     <span> · 输出结果不构成医学诊断依据，仅供教学与科研演示使用</span>
   </div>

@@ -60,6 +60,112 @@ src/pc/pc_diagnosis_server.py       调用相同业务服务的可选UDP分类�
 
 `visualization_test1.py`及`src/visualization/visualization*.py`是历史版本；`src/visualization/`下的workbench、conversation等模块是当前界面的组成部分。PC独立服务不再为了访问分类或DeepSeek而导入整套GUI。
 
+## 技术栈
+
+总体为 **Python 为主、三端分离**：PC 桌面客户端、网页服务端（FastAPI + 原生前端）、树莓派开发板端；另有训练实验与自动化测试两条支撑线。各端依赖按 `requirements-*.txt` 拆分，版本边界见文末「依赖拆分」。
+
+```text
+云端 / 服务器（Ubuntu 22.04 · 2C2G · 无 GPU）
+└─ Nginx（443 HTTPS · Let's Encrypt，按域名分流）
+   └─ 反向代理 → Uvicorn:8000（FastAPI）
+      ├─ 网页前端（原生 HTML/CSS/JS 单文件，静态托管）
+      │  · 内联 SVG 图表 · getUserMedia · Web Speech API
+      │  · localStorage 偏好 · CSV/JSON/PNG/HTML 导出
+      └─ 服务端业务（HTTP / JSON）
+         · ONNX Runtime 推理 · SQLite 历史
+         · DeepSeek API · edge-tts · 访问口令鉴权
+
+PC 桌面端（Python 3.9 · conda yolov10）
+├─ PyQt5 GUI（QThread/pyqtSignal · QPainter 自绘）
+├─ PyTorch 2.5.1 + 本地 Ultralytics 副本 · YOLO11-cls 分类（best.pt，512×512）
+└─ OpenCV / NumPy / matplotlib · Vosk 离线语音 → Google 回退
+   edge-tts/pyttsx3 · SQLite · requests
+
+开发板端（树莓派 · 可选扩展，UDP 局域网 · base64+JSON 封包）
+├─ 摄像头采集（OpenCV · picamera2/libcamera）· ONNX Runtime 本地推理
+└─ mss 投屏 · PyAutoGUI 远程鼠标 · PyAudio 录音 / wave 封装 · UDP 推流
+
+支撑线
+├─ 训练实验：Jupyter Notebook · conda yolo26 · AdamW/FP32 · YOLO11/YOLO26 双框架
+└─ 测试质量：pytest · 隔离 SQLite · offscreen GUI · check_pc_runtime.py
+```
+
+### 1. PC 桌面端
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 运行环境 | Python 3.9 · conda 环境 `yolov10` | GUI 与本机测试环境 |
+| 图形界面 | PyQt5 ≥5.15 | QThread + pyqtSignal 后台任务；QPainter 自绘图表 |
+| 推理框架 | PyTorch 2.5.1 · TorchVision 0.20.1 | CUDA 可选；本地 Ultralytics 副本（`-e ./ultralytics-main`） |
+| 模型 | YOLO11-cls 八分类 | 权重 `best.pt`，输入 512×512 |
+| 图像 / 数值 | OpenCV-python、NumPy、Pillow、einops、PyYAML | 预处理与张量运算 |
+| 图表 | matplotlib ≥3.9 | 桌面端报告图与分布统计 |
+| 语音（可选） | Vosk 0.3.45、SpeechRecognition、PyAudio、pyttsx3、edge-tts | 离线识别 → Google 在线回退；TTS 应用内播放 |
+| 存储 / 外部 | SQLite、requests | 历史记录；调用 DeepSeek API |
+
+### 2. 网页服务端（`src/server/`）
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| Web 框架 | FastAPI ≥0.110 · Uvicorn ≥0.27 | REST `/api/*`，自带 OpenAPI 文档 `/docs` |
+| 数据校验 | Pydantic · python-multipart | 请求体模型；图片上传 |
+| 推理引擎 | ONNX Runtime ≥1.18 | CPU ExecutionProvider，加载 `best512.onnx`；**不安装** PyTorch / Ultralytics / PyQt5 |
+| 复用业务 | `history.py`（SQLite）· `llm.py`（DeepSeek）· 本地静态参考 | 纯标准库 + requests，可跨端复用 |
+| 语音合成 | edge-tts | 生成 MP3，按文本 / 语言 / 语速缓存 |
+| 安全 | HMAC-SHA256 Cookie · HttpOnly · 失败限流 | 可选访问口令（`EYE_ACCESS_CODE`），留空即关闭 |
+
+### 3. 网页前端（`src/server/static/`）
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 页面形态 | 原生 HTML / CSS / JavaScript 单文件 | 无 Vue / React / jQuery，无 CDN、无外部字体、无构建步骤 |
+| 图表 | 内联 SVG | 横向条形图、饼图、趋势折线；canvas 转 PNG 导出 |
+| 浏览器能力 | `getUserMedia`、Web Speech API、`speechSynthesis`、localStorage | 本机摄像头拍照；语音输入；朗读降级；界面偏好持久化 |
+| 导出 | CSV / JSON / PNG / HTML 报告 | 下载到用户本地，HTML 可浏览器打印另存 PDF |
+
+### 4. 开发板端（树莓派，可选扩展）
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 本地推理 | ONNX Runtime ≥1.16 | 板端模型推理 |
+| 采集 / 图像 | OpenCV · picamera2 / libcamera | 树莓派系统包，非 Windows pip |
+| 投屏 / 控制 | mss · PyAutoGUI | 屏幕截图推流；远程鼠标控制 |
+| 通信 | UDP socket · base64 + JSON 封包 | threading / queue 并发；PyAudio 录音、wave 封装 |
+
+### 5. 训练实验
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 实验环境 | Jupyter Notebook · conda 环境 `yolo26` | `ablation_fast_workers8.ipynb`、`ablation.ipynb` |
+| 训练配置 | AdamW · FP32（历史 AMP 对比另存）· batch 32 · 8 workers · seed 0 · 50 轮 | 数据指纹、版本与结构记录入 `runs/` |
+| 框架 | 本地 Ultralytics 副本（YOLO11 / YOLO26 两套配置） | AKConv 为引用的集成探索，默认权重层数为 0 |
+
+### 6. 测试与质量
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 测试框架 | pytest ≥8.3 | 隔离 SQLite + API 测试客户端；offscreen GUI 测试 |
+| 自检脚本 | `scripts/check_pc_runtime.py` | 不调 DeepSeek、不写用户历史 |
+
+### 7. 部署运维
+
+| 层级 | 技术 / 组件 | 说明 |
+| --- | --- | --- |
+| 服务器 | 阿里云轻量 Ubuntu 22.04 · 2C / 2G / 40G · 无 GPU | 服务监听 8000 |
+| 反向代理 / 证书 | Nginx（按域名分流）· Let's Encrypt 自动续期 | HTTPS 443 → Uvicorn 8000 |
+| 进程管理 | systemd（服务名 `eye-diagnosis`，开机自启）· venv 虚拟环境 | `deploy.sh` 一键部署 |
+
+### 8. 依赖拆分
+
+| 文件 | 用途 |
+| --- | --- |
+| `requirements-core.txt` | torch / torchvision / Ultralytics / 图像与数值基础库 |
+| `requirements-pc.txt` | 核心依赖 + PyQt5 / matplotlib（桌面 GUI） |
+| `requirements-voice.txt` | 可选语音：识别、合成、录音 |
+| `requirements-board.txt` | 可选树莓派 / ONNX / 投屏与远程控制 |
+| `requirements-server.txt` | FastAPI / ONNX Runtime 轻量集（无 PyTorch、GUI） |
+| `requirements-dev.txt` | 桌面依赖 + pytest |
+
 ## 类别和数据
 
 A=AMD，C=白内障，D=糖尿病视网膜病变，G=青光眼，H=高血压性视网膜病变，M=近视性黄斑病变，N=正常，O=其他。
